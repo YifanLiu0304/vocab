@@ -546,7 +546,17 @@ const Core = (function () {
   const POS_RE = /^(n|v|vt|vi|adj|adv|prep|conj|pron|num|int|interj|art|aux|det|abbr|phr|a|ad)\.(\s*[\/&,]\s*(n|v|vt|vi|adj|adv|prep|conj|pron|num|int|art|aux|a|ad)\.)*/i;
   const CJK = /[\u3400-\u9fff]/;
   const normHead = (h) => String(h == null ? '' : h).trim().toLowerCase().replace(/[\s_\-()（）]/g, '');
-  function fieldOf(h) { const n = normHead(h); for (const f in ALIAS) if (ALIAS[f].includes(n)) return f; return null; }
+  function fieldOf(h) {
+    const n = normHead(h);
+    for (const f in ALIAS) if (ALIAS[f].includes(n)) return f;
+    // 宽松匹配：如 “Chinese Meaning”“Example Sentences”“English Definition”
+    if (/chinese|中文|汉语|释义/.test(n)) return 'zh';
+    if (/example|sentence|例句/.test(n)) return 'example';
+    if (/definition|explanation|英文解释|英英/.test(n)) return 'en';
+    if (/partofspeech|词性/.test(n)) return 'pos';
+    if (/^(the)?word|单词|词汇/.test(n)) return 'word';
+    return null;
+  }
 
   function parseCSV(text) {
     text = text.replace(/^\ufeff/, '');
@@ -639,6 +649,7 @@ const Core = (function () {
       const key = normKey(word);
       if (!key || !/[A-Za-z]/.test(word) || word.length > 80) { sum.invalid++; out.push({ row: r, state: 'invalid' }); continue; }
       r.word = word;
+      if (!r.pos && r.zh) { const pm = r.zh.match(POS_RE); if (pm && pm[0].length < r.zh.length && !/[;；,，]\s*(n|v|vt|vi|adj|adv|prep|conj|pron)\./i.test(r.zh)) { r.pos = pm[0].trim(); r.zh = r.zh.slice(pm[0].length).trim(); } }   // “adj. 荒谬的” → 词性 + 释义
       if (seen.has(key)) {                       // 文件内重复：合并缺失字段
         const first = seen.get(key);
         for (const f of ['zh', 'en', 'pos', 'example']) if (!first[f] && r[f]) first[f] = r[f];
